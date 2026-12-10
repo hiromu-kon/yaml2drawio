@@ -2,7 +2,7 @@ import { labelBelow, labelDrop, type Layout, type Rect } from './layout.ts';
 import type { Diagram, DiagramNode, Endpoint, GroupNode, LeafNode, Link } from './model.ts';
 import { POSITION_POINTS, sideOf } from './position.ts';
 import { placeLinkLabels } from './crossings.ts';
-import { predictPath, levelShift, routeContext, type Point } from './route.ts';
+import { predictPath, levelShift, resolvedLink, routeContext, type Point } from './route.ts';
 
 // Each draw.io library styles its labels its own way (gray bold for Google Cloud, blue for network
 // equipment), which looks patchy in a diagram that mixes them, and text.ts estimates widths for
@@ -74,7 +74,7 @@ export function toDrawio(diagram: Diagram, layout: Layout): string {
     const path = predictPath(link, context);
     cells.push(
       edge(
-        link,
+        resolvedLink(link, context),
         layerId(link.layer),
         belowIcon,
         path?.slice(1, -1) ?? [],

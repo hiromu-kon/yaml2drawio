@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findCrossings, linkText, placeLinkLabels } from '../src/crossings.ts';
+import { findCrossings, placeLinkLabels } from '../src/crossings.ts';
 import { layoutDiagram } from '../src/layout.ts';
 import { formatProblem } from '../src/load.ts';
 import { load } from './helpers.ts';
@@ -277,7 +277,7 @@ links:
     ).toContain('5:5: the label of link a.e -> b.w covers the icon of "a"');
   });
 
-  it('lists lines whose ends float as unchecked, because draw.io picks their sides', () => {
+  it('checks lines with one or both endpoint sides omitted', () => {
     const diagram = load(
       [
         'nodes:',
@@ -291,7 +291,7 @@ links:
     );
     const { crossings, unchecked } = findCrossings(diagram, layoutDiagram(diagram.root));
     expect(crossings).toEqual([]);
-    expect(unchecked.map(linkText)).toEqual(['a -> c', 'a.e -> b']);
+    expect(unchecked).toEqual([]);
   });
 
   it.each([

@@ -158,6 +158,16 @@ links:
     expect(cellTag(render(NESTED), 'fn')).toContain('resIcon=mxgraph.aws4.lambda');
   });
 
+  it('writes automatic endpoint sides and a fixed checked route', () => {
+    const source = 'nodes: [{id: a, icon: aws.ecs}, {id: b, icon: aws.s3}]\nlinks: [[a, b]]';
+    const xml = render(source);
+    const tag = cellTag(xml, '.link-1');
+    expect(tag).toContain('edgeStyle=segmentEdgeStyle;');
+    expect(tag).toContain('exitX=1;exitY=0.5;');
+    expect(tag).toContain('entryX=0;entryY=0.5;');
+    expect(render(source)).toBe(xml);
+  });
+
   it('sets exit and entry points from link positions', () => {
     const tag = cellTag(render(NESTED), '.link-2');
     expect(tag).toContain('exitX=1;exitY=0.5;');

@@ -7,6 +7,7 @@ import {
   linesAlong,
   predictPath,
   routeContext,
+  resolvedLink,
   segmentsOf,
   type Placed,
   type Point,
@@ -16,7 +17,7 @@ import { obstaclesOf, borderOf, crosses, overlapsRect } from './obstacles.ts';
 
 export interface CrossingReport {
   crossings: Problem[];
-  /** Links with missing endpoint sides or native draw.io routing; their paths are unknown. */
+  /** Links using native draw.io routing; their paths are unknown. */
   unchecked: Link[];
 }
 
@@ -77,7 +78,7 @@ export function findCrossings(diagram: Diagram, layout: Layout): CrossingReport 
         covered.id,
       );
     }
-    for (const other of linesAlong(link, segments, drawn)) {
+    for (const other of linesAlong(resolvedLink(link, context), segments, drawn)) {
       report.crossings.push({
         code: 'overlapping-links',
         linkId: link.id,
@@ -86,7 +87,7 @@ export function findCrossings(diagram: Diagram, layout: Layout): CrossingReport 
         ...link.location,
       });
     }
-    drawn.push({ link, segments });
+    drawn.push({ link: resolvedLink(link, context), segments });
   }
   return report;
 }
