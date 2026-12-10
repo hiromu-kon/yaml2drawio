@@ -22,7 +22,7 @@ npx yaml2drawio build diagram.yaml --png      # also renders diagram.png (needs 
 `validate` loads the YAML and images, computes the layout and checks the lines without writing a `.drawio` or PNG. It rejects `--output` and `--png`. Use it to check changes without overwriting a diagram edited in draw.io.
 
 - `--strict` makes warnings fail with exit code 1. Errors always fail.
-- Links without a side at either end, and links using `route: drawio`, cannot be checked. They produce notes by default, even with `--strict`; add `--fail-unchecked` to fail on them too. This option works with both `validate` and `build`.
+- Links using `route: drawio` cannot be checked. They produce notes by default, even with `--strict`; add `--fail-unchecked` to fail on them too. This option works with both `validate` and `build`.
 - `--json` writes one JSON object to stdout instead of progress and diagnostic text. It works with both commands, including invalid input and file errors. The report has `file`, `ok`, `diagnostics` and `outputs`; argument errors have no `file`. `ok` follows the requested strictness, and `outputs` lists files actually written, even if a later PNG export fails.
 - Each diagnostic has `code`, `severity` (`error`, `warning` or `note`) and `message`, plus `line`, `column`, `linkId` and `relatedId` when available. Link ids are `link-1`, `link-2`, etc., in YAML order. `relatedId` names the other node or link involved.
 - `build` refuses to overwrite its YAML or any referenced image with either output, including through symbolic and hard links. Existing generated outputs can still be replaced.
@@ -159,12 +159,12 @@ sw   ssw   s   sse   se
 ```yaml
 links:
   - [alb.s, api.n] # from alb's bottom to api's top
-  - [api, db] # no sides: draw.io picks them
+  - [api, db] # auto selects both sides and checks the route
   - { from: api.e, to: queue.w, label: jobs, style: dashed, arrow: both, route: drawio }
 ```
 
 - A link is `[from, to]`, or an object with `from` and `to` when it needs more keys.
-- An endpoint is `<id>` or `<id>.<position>`.
+- An endpoint is `<id>` or `<id>.<position>`. With `route: auto`, omitted sides are selected from `n`, `e`, `s`, and `w`. You can specify one end and let the other be selected. Explicit sides are preserved. Candidates prefer fewer icon crossings, then label crossings, then overlaps with earlier lines, then shorter paths and fewer segments. Ties use a fixed order for reproducible output. Each candidate is compared with every earlier line, so selection slows down as links without sides add up: around a hundred take a second or two, and a few hundred can take ten seconds or more. In large diagrams, give sides to most links.
 - `style`: `solid` (default) or `dashed`. `arrow`: `end` (default), `start`, `both` or `none`.
 - `route`: `auto` (default) compares candidate bends in the gaps around groups and detours around obstructions between facing ports. It prefers fewer icon crossings, then fewer label crossings, then fewer overlaps with earlier lines. It keeps the chosen endpoint sides and writes the checked polyline into the output, including visible loops for self-links. `drawio` leaves the whole route to draw.io, so its crossings are unchecked.
 - `layer`: the layer to draw the line on (see below).
@@ -215,8 +215,8 @@ Inputs must be acyclic YAML. Shared anchors are supported, but circular aliases 
 
 ### Lines
 
-- Give both ends of every link a side that faces the other end: `a.s -> b.n` when b is below, `a.e -> b.w` when b is to the right.
-- Only `route: auto` links with a side at both ends are checked for crossings. Links without sides and native `route: drawio` links are reported as `note:` lines; never drop sides just to get rid of a warning.
+- Start with `[a, b]` to select sides automatically. To control an individual connection, give it sides that face the other end: `a.s -> b.n` when b is below, `a.e -> b.w` when b is to the right.
+- All `route: auto` links are checked for crossings, including links with omitted sides. Native `route: drawio` links are reported as `note:` lines. Automatic selection cannot guarantee a clear route; adjust explicit sides or the layout when warnings remain.
 - Labels of AWS groups with an icon (region, VPC, subnets) and of the Google Cloud, Azure and Kubernetes groups sit at the top left; labels of AWS AZs and generic groups are centered at the top. A line coming down into the top of an icon right below such a label crosses it.
 - In a vertical group with a centered label, the first child sits right under the label. Start the group with something no line enters from above, bring the line in from the side, or lay the group out horizontally so the target is not in the middle.
 - So enter an icon inside nested groups from the side: `alb.w -> api_a.w`, `alb.e -> api_c.e`. The line then runs down in the gap beside the group.

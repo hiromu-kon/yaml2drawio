@@ -67,6 +67,26 @@ for (const from of ['ene', 'ese', 'nne', 'nnw'])
       }),
     });
 
+for (const direction of ['horizontal', 'vertical']) {
+  for (const [from, to] of [
+    ['a', 'c'],
+    ['a.e', 'c'],
+    ['a', 'c.w'],
+  ])
+    cases.push({
+      name: `automatic-${direction}-${from}-${to}`,
+      input: JSON.stringify({
+        direction,
+        nodes: ['a', 'b', 'c'].map((id) => ({ id, icon: 'general.application' })),
+        links: [[from, to]],
+      }),
+    });
+}
+cases.push({
+  name: 'automatic-self',
+  input: 'nodes: [{id: a, icon: general.application}]\nlinks: [[a, a]]',
+});
+
 // Optional native integration test: the regular suite needs no desktop installation.
 // Set DRAWIO_CLI to the draw.io executable to compare exported SVG geometry, not screenshots.
 describe.skipIf(!process.env['DRAWIO_CLI'])('draw.io exported route geometry', () => {
