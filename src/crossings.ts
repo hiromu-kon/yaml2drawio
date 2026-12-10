@@ -11,6 +11,7 @@ import {
   segmentsOf,
   type Placed,
   type Point,
+  type RouteContext,
 } from './route.ts';
 import { labelSize } from './text.ts';
 import { obstaclesOf, borderOf, crosses, overlapsRect } from './obstacles.ts';
@@ -22,11 +23,14 @@ export interface CrossingReport {
 }
 
 /** Links whose predicted lines run over an icon or a label, or along another line. */
-export function findCrossings(diagram: Diagram, layout: Layout): CrossingReport {
+export function findCrossings(
+  diagram: Diagram,
+  layout: Layout,
+  context: RouteContext = routeContext(diagram.root, layout, diagram.links),
+): CrossingReport {
   const { obstacles, groups } = obstaclesOf(diagram.root, layout);
-  const context = routeContext(diagram.root, layout, diagram.links);
   const report: CrossingReport = { crossings: [], unchecked: [] };
-  const labels = placeLinkLabels(diagram, layout);
+  const labels = placeLinkLabels(diagram, layout, context);
   const drawn: Placed[] = [];
   for (const link of diagram.links) {
     const path = predictPath(link, context);
@@ -122,9 +126,12 @@ const LABEL_FRACTIONS = Array.from({ length: 17 }, (_, index) => 0.1 + index * 0
 );
 
 /** A place along each labeled line whose label covers no icon or label, nor a group border if it can. */
-export function placeLinkLabels(diagram: Diagram, layout: Layout): Map<Link, LabelPlace> {
+export function placeLinkLabels(
+  diagram: Diagram,
+  layout: Layout,
+  context: RouteContext = routeContext(diagram.root, layout, diagram.links),
+): Map<Link, LabelPlace> {
   const { obstacles, groups } = obstaclesOf(diagram.root, layout);
-  const context = routeContext(diagram.root, layout, diagram.links);
   const places = new Map<Link, LabelPlace>();
   const placed: { owner: string; name: string; rect: Rect }[] = [];
   for (const link of diagram.links) {

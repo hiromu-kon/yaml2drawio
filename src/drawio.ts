@@ -2,7 +2,14 @@ import { labelBelow, labelDrop, type Layout, type Rect } from './layout.ts';
 import type { Diagram, DiagramNode, Endpoint, GroupNode, LeafNode, Link } from './model.ts';
 import { POSITION_POINTS, sideOf } from './position.ts';
 import { placeLinkLabels } from './crossings.ts';
-import { predictPath, levelShift, resolvedLink, routeContext, type Point } from './route.ts';
+import {
+  predictPath,
+  levelShift,
+  resolvedLink,
+  routeContext,
+  type Point,
+  type RouteContext,
+} from './route.ts';
 
 // Each draw.io library styles its labels its own way (gray bold for Google Cloud, blue for network
 // equipment), which looks patchy in a diagram that mixes them, and text.ts estimates widths for
@@ -18,7 +25,11 @@ const SIDE_LABEL_STYLE = {
     'labelPosition=right;verticalLabelPosition=top;align=left;verticalAlign=bottom;spacingLeft=4;',
 } as const;
 
-export function toDrawio(diagram: Diagram, layout: Layout): string {
+export function toDrawio(
+  diagram: Diagram,
+  layout: Layout,
+  context: RouteContext = routeContext(diagram.root, layout, diagram.links),
+): string {
   const cells: string[] = [];
   // How far below each icon its label ends; labels of side border children sit beside theirs
   const belowIcon = new Map<string, number>();
@@ -68,8 +79,7 @@ export function toDrawio(diagram: Diagram, layout: Layout): string {
   };
   visit(diagram.root, undefined);
 
-  const context = routeContext(diagram.root, layout, diagram.links);
-  const labels = placeLinkLabels(diagram, layout);
+  const labels = placeLinkLabels(diagram, layout, context);
   for (const link of diagram.links) {
     const path = predictPath(link, context);
     cells.push(
