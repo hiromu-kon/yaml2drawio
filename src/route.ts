@@ -2,6 +2,7 @@ import { GROUP_PADDING, labelBelow, type Layout, type Rect } from './layout.ts';
 import type { DiagramNode, Direction, Endpoint, GroupNode, LeafNode, Link } from './model.ts';
 import { POSITION_POINTS, sideOf, type Side } from './position.ts';
 import { crosses, obstaclesOf, type Obstacle } from './obstacles.ts';
+import type { Position } from './schema.ts';
 
 export interface Point {
   x: number;
@@ -18,6 +19,7 @@ export interface Placed {
 
 export interface RouteContext {
   layout: Layout;
+  resolved: Map<Link, Link>;
   leaves: Map<string, LeafNode>;
   groups: Map<string, GroupNode>;
   /** The group each leaf sits inside; border children are left out because they sit on its edge. */
@@ -41,6 +43,7 @@ export function routeContext(
 ): RouteContext {
   const context: RouteContext = {
     layout,
+    resolved: new Map(),
     leaves: new Map(),
     groups: new Map(),
     enclosing: new Map(),
@@ -70,7 +73,77 @@ export function routeContext(
     }
   };
   visit(root, undefined);
+  if (!links.some((link) => link.route === 'auto' && (!link.from.position || !link.to.position)))
+    return context;
+  const selected: Link[] = [];
+  const placed: Placed[] = [];
+  for (const link of links) {
+    const resolved = selectPorts(link, context, placed);
+    context.resolved.set(link, resolved);
+    selected.push(resolved);
+    const trial = { ...context, links: links.map((item) => resolvedLink(item, context)) };
+    const bends = chooseBends(resolved, trial, placed);
+    const path = predictPath(resolved, trial, bends);
+    if (path) placed.push({ link: resolved, segments: segmentsOf(path) });
+  }
+  context.links = selected;
   return context;
+}
+
+/** Resolve omitted ports without changing the input diagram. */
+export function resolvedLink(link: Link, context: RouteContext): Link {
+  return context.resolved.get(link) ?? link;
+}
+
+function compareScores(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) {
+    const difference = (a[i] ?? 0) - (b[i] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+function selectPorts(link: Link, context: RouteContext, lines: Placed[]): Link {
+  if (link.route === 'drawio' || (link.from.position && link.to.position)) return link;
+  const sides: Position[] = ['n', 'e', 's', 'w'];
+  const candidates: Link[] = [];
+  for (const from of link.from.position ? [link.from.position] : sides)
+    for (const to of link.to.position ? [link.to.position] : sides)
+      candidates.push({
+        ...link,
+        from: { ...link.from, position: from },
+        to: { ...link.to, position: to },
+      });
+
+  return (
+    candidates
+      .map((candidate) => {
+        // Each candidate needs its own fan-out cache and must take part in shared-port checks.
+        const trial = {
+          ...context,
+          links: context.links.map((item) =>
+            item === link ? candidate : resolvedLink(item, context),
+          ),
+        };
+        const path = predictPath(candidate, trial, chooseBends(candidate, trial, lines));
+        if (!path) return { candidate, score: [Infinity] };
+        const segments = segmentsOf(path);
+        const hits = context.obstacles.filter((obstacle) =>
+          segments.some(([a, b]) => crosses(a, b, obstacle.rect)),
+        );
+        return {
+          candidate,
+          score: [
+            hits.filter((hit) => hit.part === 'icon').length,
+            hits.filter((hit) => hit.part === 'label').length,
+            linesAlong(candidate, segments, lines).length,
+            segments.reduce((sum, [a, b]) => sum + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0),
+            segments.length,
+          ],
+        };
+      })
+      .toSorted((a, b) => compareScores(a.score, b.score))[0]?.candidate ?? link
+  );
 }
 
 /**
@@ -79,6 +152,7 @@ export function routeContext(
  * rules move the bends into the gaps around groups instead.
  */
 export function bendPoints(link: Link, context: RouteContext): Point[] {
+  link = resolvedLink(link, context);
   return placedBends(context).get(link) ?? chooseBends(link, context, []);
 }
 
@@ -423,6 +497,7 @@ function ancestors(context: RouteContext, id: string): GroupNode[] {
 
 /** Where a line starts: the point on the side of its source, moved along it by levelShift. */
 export function departure(context: RouteContext, link: Link): Point | undefined {
+  link = resolvedLink(link, context);
   const start = anchor(context, link.from);
   if (!start) return undefined;
   const { exit } = levelShift(link, context);
@@ -431,6 +506,7 @@ export function departure(context: RouteContext, link: Link): Point | undefined 
 
 /** Where a line ends: the point on the side of its target, moved along it by levelShift. */
 export function arrival(context: RouteContext, link: Link): Point | undefined {
+  link = resolvedLink(link, context);
   const end = anchor(context, link.to);
   if (!end) return undefined;
   const { entry } = levelShift(link, context);
@@ -446,6 +522,7 @@ export function arrival(context: RouteContext, link: Link): Point | undefined {
  * clearly meets the icon, and its arrowhead does not reach past it onto the label.
  */
 export function levelShift(link: Link, context: RouteContext): { exit: Point; entry: Point } {
+  link = resolvedLink(link, context);
   const none = { exit: { x: 0, y: 0 }, entry: { x: 0, y: 0 } };
   const exit = link.from.position && sideOf(link.from.position);
   const entry = link.to.position && sideOf(link.to.position);
@@ -532,6 +609,7 @@ export function predictPath(
   context: RouteContext,
   bends: Point[] = bendPoints(link, context),
 ): Point[] | undefined {
+  link = resolvedLink(link, context);
   // Native draw.io routing is intentionally unchecked: its implicit bends depend on its
   // renderer/version. Automatic routes are written with these exact orthogonal segments.
   if (link.route === 'drawio') return undefined;

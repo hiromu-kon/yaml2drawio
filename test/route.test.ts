@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findCrossings } from '../src/crossings.ts';
 import { GROUP_PADDING, layoutDiagram, type Layout, type Rect } from '../src/layout.ts';
 import type { Diagram, Link } from '../src/model.ts';
-import { bendPoints, levelShift, predictPath, routeContext } from '../src/route.ts';
+import { bendPoints, levelShift, predictPath, resolvedLink, routeContext } from '../src/route.ts';
 import { load } from './helpers.ts';
 
 function setUp(source: string): { diagram: Diagram; layout: Layout; rect: (id: string) => Rect } {
@@ -404,5 +404,55 @@ describe('levelShift', () => {
         ]),
       ),
     ).toEqual({ exit: { x: 0, y: 0 }, entry: { x: 0, y: 0 } });
+  });
+});
+
+describe('automatic endpoint sides', () => {
+  it.each([
+    ['horizontal', 'a', 'b', 'e', 'w'],
+    ['horizontal', 'b', 'a', 'w', 'e'],
+    ['vertical', 'a', 'b', 's', 'n'],
+    ['vertical', 'b', 'a', 'n', 's'],
+    ['horizontal', 'a.e', 'b', 'e', 'w'],
+    ['horizontal', 'a', 'b.w', 'e', 'w'],
+  ])('selects facing sides: %s %s -> %s', (direction, from, to, exit, entry) => {
+    const { diagram, layout } = setUp(
+      `direction: ${direction}\nnodes:\n  - {id: a, icon: aws.ecs}\n  - {id: b, icon: aws.s3}\nlinks: [[${from}, ${to}]]\n`,
+    );
+    const before = structuredClone(diagram.links);
+    const context = routeContext(diagram.root, layout, diagram.links);
+    const link = diagram.links[0]!;
+    expect(resolvedLink(link, context)).toMatchObject({
+      from: { position: exit },
+      to: { position: entry },
+    });
+    expect(predictPath(link, context)?.length).toBeGreaterThanOrEqual(2);
+    expect(findCrossings(diagram, layout)).toEqual({ crossings: [], unchecked: [] });
+    expect(diagram.links).toEqual(before);
+    expect(predictPath(link, routeContext(diagram.root, layout, diagram.links))).toEqual(
+      predictPath(link, context),
+    );
+  });
+
+  it.each([
+    'nodes:\n  - {id: a, icon: aws.ecs}\n  - {id: middle, icon: aws.sqs}\n  - {id: b, icon: aws.s3}\nlinks: [[a, b]]',
+    'nodes:\n  - {id: a, icon: aws.ecs}\n  - group: gcp.project\n    children:\n      - group: gcp.subnet\n        children:\n          - {id: b, icon: aws.s3}\nlinks: [[a, b]]',
+    'nodes:\n  - {id: a, icon: aws.ecs}\nlinks: [[a, a]]',
+    'nodes:\n  - {id: a, icon: aws.ecs}\n  - {id: b, icon: aws.s3}\nlinks:\n  - [a, b]\n  - {from: a, to: b, style: dashed}',
+  ])('avoids obstacles and overlapping styles: %s', (source) => {
+    const { diagram, layout } = setUp(source);
+    expect(findCrossings(diagram, layout)).toEqual({ crossings: [], unchecked: [] });
+    const context = routeContext(diagram.root, layout, diagram.links);
+    for (const link of diagram.links)
+      expect(predictPath(link, context)?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('leaves explicitly selected ports and native routes unchanged', () => {
+    const { diagram, layout } = setUp(
+      'nodes:\n  - {id: a, icon: aws.ecs}\n  - {id: b, icon: aws.s3}\nlinks:\n  - [a.ese, b.wnw]\n  - {from: a, to: b, route: drawio}',
+    );
+    const context = routeContext(diagram.root, layout, diagram.links);
+    for (const link of diagram.links) expect(resolvedLink(link, context)).toBe(link);
+    expect(predictPath(diagram.links[1]!, context)).toBeUndefined();
   });
 });

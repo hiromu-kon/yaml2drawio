@@ -2,14 +2,20 @@ import { findCrossings, linkText } from './crossings.ts';
 import type { Layout } from './layout.ts';
 import type { Problem } from './load.ts';
 import type { Diagram } from './model.ts';
+import { routeContext, type RouteContext } from './route.ts';
 
 export interface Diagnostic extends Problem {
   code: string;
   severity: 'error' | 'warning' | 'note';
 }
 
-export function diagnose(diagram: Diagram, layout: Layout, failUnchecked: boolean): Diagnostic[] {
-  const { crossings, unchecked } = findCrossings(diagram, layout);
+export function diagnose(
+  diagram: Diagram,
+  layout: Layout,
+  failUnchecked: boolean,
+  context: RouteContext = routeContext(diagram.root, layout, diagram.links),
+): Diagnostic[] {
+  const { crossings, unchecked } = findCrossings(diagram, layout, context);
   const diagnostics: Diagnostic[] = [];
   for (const problem of crossings)
     diagnostics.push({ ...problem, code: problem.code ?? 'crossing', severity: 'warning' });
