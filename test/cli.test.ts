@@ -127,24 +127,14 @@ writeFileSync(args[args.indexOf('--output') + 1], Buffer.from([137,80,78,71,13,1
     expect(readFileSync(image, 'utf8')).toBe(svg);
   });
 
-  it('only fails unchecked links when requested', () => {
+  it('checks omitted ports even with strict unchecked-link enforcement', () => {
     writeFileSync(
       input,
       'nodes:\n  - {id: a, icon: aws.ecs}\n  - {id: b, icon: aws.s3}\nlinks: [[a, b]]\n',
     );
-    const normal = run('validate', input, '--strict', '--json');
-    expect(normal.status).toBe(0);
-    expect(JSON.parse(normal.stdout).diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: 'unchecked-link',
-        severity: 'note',
-        linkId: 'link-1',
-        line: 4,
-      }),
-    );
-    const strict = run('validate', input, '--fail-unchecked', '--json');
-    expect(strict.status).toBe(1);
-    expect(JSON.parse(strict.stdout)).toMatchObject({ ok: false, outputs: [] });
+    const result = run('validate', input, '--strict', '--fail-unchecked', '--json');
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, diagnostics: [], outputs: [] });
   });
 
   it('reports warnings with codes, link ids, related ids and source locations', () => {

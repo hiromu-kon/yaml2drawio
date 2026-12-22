@@ -4,6 +4,8 @@ import { loadCatalog } from '../src/catalog.ts';
 import { toDrawio } from '../src/drawio.ts';
 import { layoutDiagram } from '../src/layout.ts';
 import { loadDiagram } from '../src/load.ts';
+import { diagnose } from '../src/diagnostics.ts';
+import { routeContext } from '../src/route.ts';
 import { load } from './helpers.ts';
 
 function render(source: string): string {
@@ -156,6 +158,35 @@ links:
 
   it('uses the draw.io style from the icon catalog', () => {
     expect(cellTag(render(NESTED), 'fn')).toContain('resIcon=mxgraph.aws4.lambda');
+  });
+
+  it('writes automatic endpoint sides and a fixed checked route', () => {
+    const source = 'nodes: [{id: a, icon: aws.ecs}, {id: b, icon: aws.s3}]\nlinks: [[a, b]]';
+    const xml = render(source);
+    const tag = cellTag(xml, '.link-1');
+    expect(tag).toContain('edgeStyle=segmentEdgeStyle;');
+    expect(tag).toContain('exitX=1;exitY=0.5;');
+    expect(tag).toContain('entryX=0;entryY=0.5;');
+    expect(render(source)).toBe(xml);
+  });
+
+  it('gives the same checks and file when they share one route context', () => {
+    const diagram = load(
+      [
+        'nodes:',
+        '  - {id: a, icon: aws.ecs}',
+        '  - group: aws.vpc',
+        '    children: [{id: b, icon: aws.s3}, {id: c, icon: aws.sqs}]',
+        'links:',
+        '  - {from: a, to: b, label: reads}',
+        '  - [a.e, c]',
+        '  - {from: b, to: c, route: drawio}',
+      ].join('\n'),
+    );
+    const layout = layoutDiagram(diagram.root);
+    const context = routeContext(diagram.root, layout, diagram.links);
+    expect(diagnose(diagram, layout, true, context)).toEqual(diagnose(diagram, layout, true));
+    expect(toDrawio(diagram, layout, context)).toBe(toDrawio(diagram, layout));
   });
 
   it('sets exit and entry points from link positions', () => {

@@ -10,6 +10,7 @@ import { toDrawio } from './drawio.ts';
 import { layoutDiagram } from './layout.ts';
 import { DiagramError, formatProblem, loadDiagram } from './load.ts';
 import { exportPng } from './png.ts';
+import { routeContext } from './route.ts';
 
 const USAGE = `yaml2drawio: describe infrastructure diagrams in YAML and get a laid-out draw.io file
 
@@ -77,7 +78,9 @@ async function check(input: string, write: boolean): Promise<void> {
   try {
     const diagram = loadDiagram(await readFile(input, 'utf8'), loadCatalog(), dirname(input));
     const layout = layoutDiagram(diagram.root);
-    diagnostics.push(...diagnose(diagram, layout, values['fail-unchecked'] ?? false));
+    // Selecting omitted endpoint sides is the costly part, so checks and output share one result.
+    const context = routeContext(diagram.root, layout, diagram.links);
+    diagnostics.push(...diagnose(diagram, layout, values['fail-unchecked'] ?? false, context));
     if (write) {
       const output = values.output ?? input.replace(/\.ya?ml$/, '') + '.drawio';
       const png = output.replace(/\.drawio$/, '') + '.png';
@@ -94,7 +97,7 @@ async function check(input: string, write: boolean): Promise<void> {
       visit(diagram.root);
       await protectInputs([input, ...images], values.png ? [output, png] : [output]);
       await mkdir(dirname(output), { recursive: true });
-      await writeFile(output, toDrawio(diagram, layout));
+      await writeFile(output, toDrawio(diagram, layout, context));
       outputs.push(output);
       // Keep the artifacts available for inspection even when checks fail.
       if (values.png) {
